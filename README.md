@@ -33,11 +33,95 @@ ggplot(manhattan_roads) +
 
 <img src=tools/readme/ny_roads.png>
 
-__tigris__ only returns feature geometries for US Census data which default to the coordinate reference system NAD 1983 (EPSG: 4269). For US Census demographic data (optionally pre-joined to tigris geometries), try the [tidycensus package](https://walker-data.com/tidycensus/).  For help deciding on an appropriate coordinate reference system for your project, take a look at the [crsuggest package](https://github.com/walkerke/crsuggest).  
+TIGER/Line geometries usually use NAD83 (EPSG:4269). For US Census demographic data (optionally pre-joined to tigris geometries), try the [tidycensus package](https://walker-data.com/tidycensus/).  For help deciding on an appropriate coordinate reference system for your project, take a look at the [crsuggest package](https://github.com/walkerke/crsuggest).
 
 To learn more about how to use __tigris__, read [Chapter 5 of the book _Analyzing US Census Data: Methods, Maps, and Models in R_](https://walker-data.com/census-r/census-geographic-data-and-applications-in-r.html). 
 
 Python users may also be interested in [__pygris__, a Python port of the tigris package](https://walker-data.com/pygris/).  
+
+### Census Statistical Grid
+
+The development version reads the [Census Statistical Grid](https://www.census.gov/geographies/grids.html)
+as complete 1 km cells. Like most tigris layers, the result uses NAD83
+longitude and latitude (EPSG:4269). Use the first argument for a state or
+territory and `region` for a whole Census file.
+
+```r
+islands <- census_grid(region = "PRUSVI")
+puerto_rico <- census_grid("PR", counts = TRUE, release = "112026")
+addresses <- grid_address_counts("PR", release = "112026")
+```
+
+For a county, tigris keeps every cell with positive-area overlap. A cell
+that overlaps several requested counties appears once. Address counts describe
+the entire cell, so summing them does not give a county total.
+
+```r
+options(tigris_use_cache = TRUE)
+dfw <- census_grid("TX", c("Dallas", "Tarrant"), counts = TRUE)
+tarrant <- census_grid("TX", "Tarrant", crs = NULL)
+```
+
+For **area-weighted analysis**, use `crs = NULL` to keep the original
+1,000 m squares in the region's Albers equal-area projection. Each measures
+exactly 1 km² in that projection. In the default EPSG:4269 coordinates,
+[`sf::st_area()`](https://r-spatial.github.io/sf/reference/geos_measures.html)
+uses a spherical model when s2 is enabled. Measured areas can be slightly
+above or below 1 km² depending on latitude. All selection happens in Albers,
+so changing `crs` leaves the selected cells and counts unchanged.
+
+**Larger grids are derived by tigris.** Leave `aggregate = NULL` for the
+official 1 km Census cells. Set `aggregate` to 2, 5 or 10 to combine them
+in fixed groups aligned to the regional grid.
+
+```r
+dfw_5km <- census_grid("TX", c("Dallas", "Tarrant"), counts = TRUE,
+                       aggregate = 5, release = "112026")
+dfw_5km$housing_per_km2 <- dfw_5km$TOTAL_HOUSING / dfw_5km$N_CELLS
+```
+
+If one cell qualifies, tigris includes every published cell in its group,
+even across county or state lines. A group shared by Dallas and Tarrant has
+the same `AGG_ID`, footprint and counts from either county for a given
+release. Request both counties together to include it once. At coasts and
+borders a 5 km group may have fewer than 25 cells. `N_CELLS` gives its
+actual grid footprint in square kilometres. tigris computes these groups
+locally on each call and returns `MULTIPOLYGON` geometry for every group.
+
+The first CONUS request downloads a 311 MiB ZIP and extracts a roughly 2 GiB
+GeoPackage. A county query also uses the national TIGER/Line county file.
+State-only selections use the address file to identify cells even when
+`counts = FALSE`. Use `grid_address_counts()` for a tibble without geometry.
+The first read validates the entire regional address file. Later requests in
+the same session can jump to the relevant rows. Pin `release` to reproduce
+results or use cached files offline. A county or region request with
+`counts = FALSE` ignores `release`. With the default `release = NULL`,
+`refresh = TRUE` checks for a newer release and downloads the files again.
+
+### Reusing downloads
+
+By default, tigris downloads each layer once per R session. The cache holds the
+whole source layer, so you can change counties or `filter_by` without downloading
+it again. Use `refresh = TRUE` to request a fresh copy.
+
+```r
+options(tigris_use_cache = TRUE)       # also reuse across R sessions
+options(tigris_cache_format = "parquet")  # optional compressed storage
+tigris_cache_info()
+tigris_cache_clear()                   # preview only
+```
+
+Parquet requires the optional packages **arrow** (with Dataset, Parquet and
+Zstandard support) and **wk**. The default format keeps shapefiles and text. Grid polygons
+always use the official GeoPackage. Choosing Parquet converts cached address
+and population center text files locally on the next read. To convert a shapefile cache
+entry, select Parquet and request that layer with `refresh = TRUE`. Switching
+back to the standard format downloads a fresh source if only Parquet exists.
+The original Census download size stays the same.
+
+Set `options(tigris_use_cache = FALSE)` to bypass both caches. Cache clearing
+requires `dry_run = FALSE` and leaves older, unmanaged files alone. Geocoding
+requests are never cached.
 
 __Available datasets:__
 
@@ -53,6 +137,8 @@ Please note: cartographic boundary files in __tigris__ are not available for 201
 | `tracts()` | TIGER/Line; cartographic (1:500k) | 1990, 2000, 2010-2025 |
 | `block_groups()` | TIGER/Line; cartographic (1:500k) | 1990, 2000, 2010-2025 |
 | `blocks()` | TIGER/Line | 2000, 2010-2025 |
+| `census_grid()` | Census Statistical Grid (1 km polygons) | 2026 |
+| `grid_address_counts()` | Grid Address Count Listing File (tibble) | 2026 |
 | `places()` | TIGER/Line; cartographic (1:500k) | 2000 (TIGER/Line only), 2010-2025 |
 | `pumas()` | TIGER/Line; cartographic (1:500k) | 2012-2025 |
 | `school_districts()` | TIGER/Line; cartographic | 2011-2025 |

@@ -15,6 +15,10 @@ one combined Spatial object
 \description{
 If multiple school district types are rbound, coerces to "sdall" and does it
 }
+\details{
+Combine Census grids of the same cell size. For adjacent counties, request
+them together in \code{\link[=census_grid]{census_grid()}} to keep shared cells only once.
+}
 \examples{
 \dontrun{
 library(tigris)

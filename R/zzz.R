@@ -32,7 +32,7 @@ fips_state_table <- structure(list(abb = c("ak", "al", "ar", "as", "az", "ca", "
 
 .onAttach <- function(libname, pkgname) {
   packageStartupMessage(
-    "To enable caching of data, set `options(tigris_use_cache = TRUE)`\nin your R script or .Rprofile."
+    "To reuse downloads across sessions, set `options(tigris_use_cache = TRUE)`\nin your R script or .Rprofile."
   )
 }
 

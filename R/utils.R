@@ -701,9 +701,18 @@ check_tigris_year <- function(
   message = NULL,
   call = caller_env()
 ) {
+  # For products published in a single year, check the exact vintage before
+  # integer coercion and avoid a "between 2026 and 2026" message.
+  if (min_year == max_year && !is.null(message)) {
+    if (length(year) != 1L || !year %in% min_year) {
+      cli_abort(message, call = call)
+    }
+    return(invisible(NULL))
+  }
+
   year <- as.integer(year)
 
-  # Check that eyar is valid integer or integer-like string
+  # Check that year is a valid integer or integer-like string
   if (length(year) != 1 || nchar(year) != 4) {
     cli_abort(
       "{.arg year} must be an integer or string with a single year.",

@@ -1,9 +1,9 @@
-#' Set the cache directory to store shapefiles with tigris
+#' Set the persistent cache directory for tigris
 #'
-#' @description By default, tigris uses the rappdirs package to determine a suitable location to store shapefiles
-#' on the user's computer.  However, it is possible that the user would want to store shapefiles in a custom
-#' location.  This function allows users to set the cache directory, and stores the result in the user's
-#' .Renviron so that tigris will remember the location.
+#' By default, tigris uses rappdirs to choose a persistent cache location.
+#' This function records a custom `TIGRIS_CACHE_DIR` in your .Renviron.
+#' Set `options(tigris_use_cache = TRUE)` to use that directory. The default
+#' session cache always uses R's temporary directory.
 #'
 #' Windows users: please note that you'll need to use double-backslashes or forward slashes
 #' when specifying your cache directory's path in R.
@@ -54,9 +54,8 @@ tigris_cache_dir <- function(path) {
 #' Helper function to download Census data
 #'
 #' @param url URL for zipped shapefile in TIGER database (constructed in calling function).
-#' @param refresh Whether to re-download shapefiles if cached. Defaults to value of the global
-#' option "tigris_refresh" if that option is, and FALSE if not. This will override the behavior
-#' set in "tigris_refresh" option if a value (TRUE or FALSE) is provided.
+#' @param refresh If TRUE, download fresh copies of cached files.
+#'   Defaults to the `tigris_refresh` option, or FALSE if unset.
 #' @param tigris_type Added as an attribute to return object (used internally).
 #' @param class Class of return object. Must be one of "sf" (the default) or "sp".
 #' @param progress_bar If set to FALSE, do not display download progress bar
@@ -64,7 +63,9 @@ tigris_cache_dir <- function(path) {
 #' @param keep_zipped_shapefile If set to TRUE, do not delete zipped shapefile
 #' (stored in temporary directory or TIGRIS_CACHE_DIR depending on the configuration of
 #' global option "tigris_use_cache"). Defaults to FALSE.
-#' @param filter_by Geometry used to filter the output returned by the function.  Can be an sf object, an object of class `bbox`, or a length-4 vector of format `c(xmin, ymin, xmax, ymax)` that can be converted to a bbox. Geometries that intersect the input to `filter_by` will be returned.
+#' @param filter_by Return features intersecting an sf or sfc object,
+#'   a bounding box with a CRS, or a numeric vector of the form
+#'   `c(xmin, ymin, xmax, ymax)`.
 #' @param protocol Character string specifying the protocol to use for downloading files. Options are "ftp" or "http" (default). If "ftp", the URL will be modified to use FTP instead of HTTPS.
 #' @param timeout No longer used: downloads have no time limit. Kept so existing code that sets it keeps working.
 #'
@@ -84,7 +85,7 @@ load_tiger <- function(
     # `timeout` is no longer used: downloads have no time limit. It's kept so
     # code that sets it keeps working.
 
-    use_cache <- getOption("tigris_use_cache", FALSE)
+    scope <- cache_scope()
 
     # Process filter_by
     # TODO: Expose geos_method argument used by sf::st_make_valid
@@ -100,48 +101,55 @@ load_tiger <- function(
     }
 
     tiger_file <- basename(url)
-    shape <- gsub(".zip", "", tiger_file)
-    shape <- gsub("_shp", "", shape) # for historic tracts
+    shape <- sub("(_shp)?[.]zip$", "", tiger_file) # includes historic tracts
 
-    if (use_cache) {
-        cache_dir <- get_tigris_cache_dir()
-        file_loc <- file.path(cache_dir, tiger_file)
-        shp_loc <- file.path(cache_dir, sprintf("%s.shp", shape))
-
-        if (refresh || !file.exists(shp_loc)) {
-            # Downloads are extracted and checked here before they replace
-            # anything in the cache
-            work_dir <- tempfile("staging-", tmpdir = cache_dir)
-            dir.create(work_dir)
-            on.exit(unlink(work_dir, recursive = TRUE), add = TRUE)
-
-            staged <- tiger_fetch(url, ftp_url, file_loc, shape, work_dir, progress_bar)
-            publish_layer(staged, shape, cache_dir)
-
-            if (!keep_zipped_shapefile) {
-                unlink(file_loc)
-            }
-        }
-
-        dsn <- cache_dir
-    } else {
-        # The zip stays in tempdir(), as before; each call extracts into its
-        # own directory
-        file_loc <- file.path(tempdir(), tiger_file)
+    if (scope == "none") {
         work_dir <- tempfile("tigris-")
         dir.create(work_dir)
         on.exit(unlink(work_dir, recursive = TRUE), add = TRUE)
-
+        file_loc <- file.path(if (keep_zipped_shapefile) tempdir() else work_dir, tiger_file)
         dsn <- tiger_fetch(url, ftp_url, file_loc, shape, work_dir, progress_bar)
+        return(tiger_read(dsn, shape, wkt_filter, tigris_type, class))
     }
 
-    tiger_read(
-        dsn,
-        shape,
-        wkt_filter = wkt_filter,
-        tigris_type = tigris_type,
-        class = class
-    )
+    storage <- cache_format()
+    cache_dir <- cache_path(scope)
+    parquet <- file.path(cache_dir, paste0(shape, ".tigris.parquet"))
+    native <- file.path(cache_dir, paste0(shape, c(".shp", ".shx", ".dbf")))
+    if (!refresh) {
+        if (storage == "parquet" && file.exists(parquet)) {
+            obj <- read_layer_parquet(parquet, wkt_filter)
+            return(finish_tiger(obj, tigris_type, class))
+        }
+        # Existing shapefiles remain usable when opting into Parquet.
+        if (all(file.exists(native))) {
+            return(tiger_read(cache_dir, shape, wkt_filter, tigris_type, class))
+        }
+    }
+
+    work_dir <- tempfile("staging-", tmpdir = cache_dir)
+    dir.create(work_dir)
+    on.exit(unlink(work_dir, recursive = TRUE), add = TRUE)
+    file_loc <- file.path(work_dir, tiger_file)
+    staged <- tiger_fetch(url, ftp_url, file_loc, shape, work_dir, progress_bar)
+    if (storage == "parquet") {
+        source <- st_read(staged, layer = shape, quiet = TRUE, promote_to_multi = FALSE)
+        staged <- file.path(work_dir, "parquet")
+        dir.create(staged)
+        path <- file.path(staged, basename(parquet))
+        write_layer_parquet(source, path)
+        rm(source)
+        # Exercise decoding and filtering before publication, too.
+        obj <- read_layer_parquet(path, wkt_filter)
+    }
+
+    record_layer(staged, shape, if (keep_zipped_shapefile) file_loc)
+    publish_layer(staged, shape, cache_dir)
+    if (storage == "parquet") {
+        finish_tiger(obj, tigris_type, class)
+    } else {
+        tiger_read(cache_dir, shape, wkt_filter, tigris_type, class)
+    }
 }
 
 #' Download a TIGER/Line zip to `path` and extract it
@@ -259,13 +267,23 @@ extract_layer <- function(zip, layer, dir) {
 #' never mixed. If a move fails partway, the old files are restored.
 #' @noRd
 publish_layer <- function(staged, layer, dest_dir) {
-    new_files <- list.files(staged)
+    # Include the components of older shapefiles without an inventory.
+    files <- layer_files(dest_dir, layer)
+    legacy <- setdiff(files, paste0(layer, c(".txt", ".gpkg")))
+    publish_cache(staged, layer, dest_dir, legacy)
+}
 
-    # The layer's existing files (by exact layer name), apart from the zip
-    old_files <- list.files(dest_dir)
-    old_files <- old_files[
-        startsWith(old_files, paste0(layer, ".")) & !endsWith(old_files, ".zip")
-    ]
+#' Publish a set of cache files together and restore old files on failure
+#' @noRd
+publish_cache <- function(staged, layer, dest_dir, legacy = character()) {
+    extras <- paste0(layer, c(".tigris", ".zip", "_shp.zip"))
+    new_files <- c(layer_files(staged, layer), intersect(extras, list.files(staged)))
+    existing <- list.files(dest_dir)
+    old_files <- unique(c(
+        managed_files(dest_dir, layer, existing),
+        intersect(new_files, existing),
+        legacy
+    ))
 
     backup <- tempfile("backup-", tmpdir = dest_dir)
     dir.create(backup)
@@ -329,6 +347,12 @@ tiger_read <- function(
         wkt_filter = wkt_filter
     )
 
+    finish_tiger(obj, tigris_type, class)
+}
+
+#' Restore tigris attributes and historic field names after a layer read
+#' @noRd
+finish_tiger <- function(obj, tigris_type, class) {
     if (is.na(st_crs(obj)$proj4string)) {
         st_crs(obj) <- "+proj=longlat +datum=NAD83 +no_defs"
     }
@@ -373,14 +397,14 @@ tiger_read <- function(
 
 #' Cache directory: TIGRIS_CACHE_DIR if set, otherwise the user cache directory
 #' @noRd
-get_tigris_cache_dir <- function() {
+get_tigris_cache_dir <- function(create = TRUE) {
     if (Sys.getenv("TIGRIS_CACHE_DIR") != "") {
         cache_dir <- Sys.getenv("TIGRIS_CACHE_DIR")
         cache_dir <- path.expand(cache_dir)
     } else {
         cache_dir <- user_cache_dir("tigris")
     }
-    if (!file.exists(cache_dir)) {
+    if (create && !file.exists(cache_dir)) {
         dir.create(cache_dir, recursive = TRUE)
     }
 
@@ -641,6 +665,9 @@ list_counties <- function(state) {
 #'
 #' If multiple school district types are rbound, coerces to "sdall" and does it
 #'
+#' Combine Census grids of the same cell size. For adjacent counties, request
+#' them together in [census_grid()] to keep shared cells only once.
+#'
 #' @param ... individual (optionally names) \code{tigris} Spatial objects or a list of them
 #' @return one combined Spatial object
 #' @export
@@ -722,11 +749,9 @@ rbind_tigris <- function(...) {
             "Spatial* classes are no longer supported in tigris as of version 2.0. You will need to install an earlier version of tigris with `remotes::install_version()`."
         )
     } else if ("sf" %in% obj_classes) {
-        crs <- unique(sapply(elements, function(x) {
-            return(st_crs(x)$epsg)
-        }))
-
-        if (length(crs) > 1) {
+        # Distinct regional grid projections can both lack an EPSG code.
+        crs <- st_crs(elements[[1]])
+        if (!all(vapply(elements, function(x) st_crs(x) == crs, logical(1)))) {
             cli_abort(
                 "All objects must share a single coordinate reference system."
             )
@@ -736,6 +761,12 @@ rbind_tigris <- function(...) {
             !any(sapply(obj_attrs, is.null)) &
                 length(obj_attrs_u) == 1
         ) {
+            if (obj_attrs_u == "census_grid_aggregate") {
+                sizes <- unique(lapply(elements, attr, "aggregate"))
+                if (length(sizes) != 1L) {
+                    cli_abort("Aggregated grids must have the same group size.")
+                }
+            }
             geometries <- unlist(lapply(elements, function(x) {
                 geoms <- st_geometry_type(x)
                 unique(geoms)
@@ -765,6 +796,15 @@ rbind_tigris <- function(...) {
             }
 
             attr(tmp, "tigris") <- obj_attrs_u
+            if (obj_attrs_u == "census_grid_aggregate") {
+                attr(tmp, "aggregate") <- sizes[[1]]
+            }
+            if (obj_attrs_u %in% c("census_grid", "census_grid_aggregate")) {
+                releases <- unique(lapply(elements, attr, "release"))
+                if (length(releases) == 1L) {
+                    attr(tmp, "release") <- releases[[1]]
+                }
+            }
             return(tmp)
         } else {
             cli_abort(

@@ -3,15 +3,20 @@
 #' tigris is an R package that allows users to directly download and use TIGER/Line and
 #' cartographic boundary shapefiles from the US Census Bureau in R. For an overview of the package, visit its repository at \url{https://github.com/walkerke/tigris} or read Chapter 5 of the book \emph{Analyzing US Census Data: Methods, Maps, and Models in R} at \url{https://walker-data.com/census-r/census-geographic-data-and-applications-in-r.html}.
 #'
-#' Use option \code{tigris_use_cache} to tell \code{tigris} to cache
-#' Census shapefile downloads. This is \code{FALSE} by default. e.g.
-#' \code{options(tigris_use_cache=TRUE)}
+#' By default, tigris reuses downloaded layers for the current R session.
+#' Set `options(tigris_use_cache = TRUE)` to keep downloads across sessions
+#' or `options(tigris_use_cache = FALSE)` to bypass the cache. For optional
+#' compressed Parquet storage, set `options(tigris_cache_format = "parquet")`.
+#' See [tigris_cache_info()] for requirements and [tigris_cache_clear()]
+#' to preview or remove cached layers.
 #'
-#' Use option \code{tigris_refresh} to force a refresh of cached \code{tigris}
-#' Shapefiles. e.g. \code{options(tigris_refresh=TRUE)}
+#' Use `refresh = TRUE` for a fresh download or set
+#' `options(tigris_refresh = TRUE)` for all layer requests.
 #'
 #' Use option \code{tigris_year} to change the year for which you'd like to download data.
-#' e.g. \code{options(tigris_year = 2017)}.  The default year for the package is 2022.
+#' e.g. \code{options(tigris_year = 2017)}.  The default year for the package is 2025.
+#' [census_grid()] and [grid_address_counts()] currently support 2026 only.
+#' They default to 2026 when `tigris_year` is unset.
 #'
 #' Use option \code{tigris_class} to specify the class of spatial object you'd like returned.
 #' The default is \code{"sf"} for simple features objects.  If you'd like a legacy object

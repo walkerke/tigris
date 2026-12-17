@@ -19,6 +19,7 @@
 #'   centers come from national files, which are filtered to `state` if it is
 #'   supplied.
 #' @param year The decennial Census year: 2000, 2010, or 2020 (the default).
+#' @param refresh Download the source again even if it is cached.
 #' @return An sf object of points.
 #' @seealso \url{https://www.census.gov/geographies/reference-files/time-series/geo/centers-population.html}
 #' @export
@@ -36,7 +37,8 @@
 population_centers <- function(
     geography = c("state", "county", "tract", "block group"),
     state = NULL,
-    year = 2020
+    year = 2020,
+    refresh = getOption("tigris_refresh", FALSE)
 ) {
     geography <- match.arg(geography)
 
@@ -82,6 +84,39 @@ population_centers <- function(
         path
     )
 
+    layer <- paste0("cenpop_", year, "_", sub("[.]txt$", "", basename(path)))
+    download <- list(refresh = refresh, progress_bar = FALSE)
+    source <- table_source(url, layer, download)
+    on.exit(unlink(source$stage, recursive = TRUE))
+    if (endsWith(source$path, ".parquet")) {
+        dat <- as.data.frame(arrow::read_parquet(source$path, mmap = FALSE))
+    } else {
+        dat <- read_centers(source$path, geography, year)
+        publish_table(source, dat)
+    }
+
+    if (national && !is.null(state)) {
+        dat <- dat[dat$STATEFP == state, ]
+        rownames(dat) <- NULL
+
+        if (nrow(dat) == 0) {
+            cli_abort(
+                "The {year} {geography} centers of population file has no data for this state."
+            )
+        }
+    }
+
+    sf::st_as_sf(
+        dat,
+        coords = c("LONGITUDE", "LATITUDE"),
+        crs = 4269,
+        na.fail = FALSE
+    )
+}
+
+#' Read a population center file using the selected vintage's layout
+#' @noRd
+read_centers <- function(file, geography, year) {
     col_names <- switch(
         geography,
         state = c("STATEFP", "STNAME", "POPULATION", "LATITUDE", "LONGITUDE"),
@@ -100,11 +135,6 @@ population_centers <- function(
         "numeric",
         ifelse(col_names == "POPULATION", "integer", "character")
     )
-
-    # Download first, for retries and a clear error if the file is missing
-    file <- tempfile(fileext = ".txt")
-    on.exit(unlink(file), add = TRUE)
-    tigris_download(url, file)
 
     if (year == 2000 && geography == "state") {
         dat <- utils::read.fwf(
@@ -129,21 +159,9 @@ population_centers <- function(
 
     dat[] <- lapply(dat, function(x) if (is.character(x)) trimws(x) else x)
 
-    if (national && !is.null(state)) {
-        dat <- dat[dat$STATEFP == state, ]
-        rownames(dat) <- NULL
-
-        if (nrow(dat) == 0) {
-            cli_abort(
-                "The {year} {geography} centers of population file has no data for this state."
-            )
-        }
+    if (!nrow(dat) || !identical(names(dat), col_names) ||
+        any(!grepl("^[0-9]{2}$", dat$STATEFP))) {
+        cli_abort("Invalid Census population centers file.")
     }
-
-    sf::st_as_sf(
-        dat,
-        coords = c("LONGITUDE", "LATITUDE"),
-        crs = 4269,
-        na.fail = FALSE
-    )
+    dat
 }

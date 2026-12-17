@@ -19,9 +19,8 @@ load_tiger(
 \arguments{
 \item{url}{URL for zipped shapefile in TIGER database (constructed in calling function).}
 
-\item{refresh}{Whether to re-download shapefiles if cached. Defaults to value of the global
-option "tigris_refresh" if that option is, and FALSE if not. This will override the behavior
-set in "tigris_refresh" option if a value (TRUE or FALSE) is provided.}
+\item{refresh}{If TRUE, download fresh copies of cached files.
+Defaults to the \code{tigris_refresh} option, or FALSE if unset.}
 
 \item{tigris_type}{Added as an attribute to return object (used internally).}
 
@@ -34,7 +33,9 @@ set in "tigris_refresh" option if a value (TRUE or FALSE) is provided.}
 (stored in temporary directory or TIGRIS_CACHE_DIR depending on the configuration of
 global option "tigris_use_cache"). Defaults to FALSE.}
 
-\item{filter_by}{Geometry used to filter the output returned by the function.  Can be an sf object, an object of class \code{bbox}, or a length-4 vector of format \code{c(xmin, ymin, xmax, ymax)} that can be converted to a bbox. Geometries that intersect the input to \code{filter_by} will be returned.}
+\item{filter_by}{Return features intersecting an sf or sfc object,
+a bounding box with a CRS, or a numeric vector of the form
+\code{c(xmin, ymin, xmax, ymax)}.}
 
 \item{protocol}{Character string specifying the protocol to use for downloading files. Options are "ftp" or "http" (default). If "ftp", the URL will be modified to use FTP instead of HTTPS.}
 
