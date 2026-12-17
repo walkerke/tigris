@@ -2,7 +2,7 @@
 % Please edit documentation in R/helpers.R
 \name{tigris_cache_dir}
 \alias{tigris_cache_dir}
-\title{Set the cache directory to store shapefiles with tigris}
+\title{Set the persistent cache directory for tigris}
 \usage{
 tigris_cache_dir(path)
 }
@@ -10,11 +10,12 @@ tigris_cache_dir(path)
 \item{path}{The full path to the desired cache directory}
 }
 \description{
-By default, tigris uses the rappdirs package to determine a suitable location to store shapefiles
-on the user's computer.  However, it is possible that the user would want to store shapefiles in a custom
-location.  This function allows users to set the cache directory, and stores the result in the user's
-.Renviron so that tigris will remember the location.
-
+By default, tigris uses rappdirs to choose a persistent cache location.
+This function records a custom \code{TIGRIS_CACHE_DIR} in your .Renviron.
+Set \code{options(tigris_use_cache = TRUE)} to use that directory. The default
+session cache always uses R's temporary directory.
+}
+\details{
 Windows users: please note that you'll need to use double-backslashes or forward slashes
 when specifying your cache directory's path in R.
 }

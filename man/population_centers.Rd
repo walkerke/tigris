@@ -7,7 +7,8 @@
 population_centers(
   geography = c("state", "county", "tract", "block group"),
   state = NULL,
-  year = 2020
+  year = 2020,
+  refresh = getOption("tigris_refresh", FALSE)
 )
 }
 \arguments{
@@ -19,6 +20,8 @@ centers come from national files, which are filtered to \code{state} if it is
 supplied.}
 
 \item{year}{The decennial Census year: 2000, 2010, or 2020 (the default).}
+
+\item{refresh}{Download the source again even if it is cached.}
 }
 \value{
 An sf object of points.
