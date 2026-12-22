@@ -904,6 +904,26 @@ zctas <- function(
 #' @param county The three-digit FIPS code (string) of the county you'd like to
 #'        subset for, or a vector of FIPS codes if you desire multiple counties.
 #'        Can also be a county name or vector of names.
+#'        For 2020 and later, use 2020 county codes, including Connecticut's
+#'        eight former counties.
+#' @param address_counts If TRUE, add address counts to the 2020 Census
+#'   blocks in TIGER/Line files from 2020 onward. Defaults to FALSE.
+#' @param release Address file month and year, e.g. `"112026"`. Requires
+#'   `address_counts = TRUE`. Defaults to the latest available release,
+#'   independently of the TIGER/Line `year`.
+#' @details With `address_counts = TRUE`, tigris sums the pieces of split
+#'   blocks by `GEOID20` before joining. Counts reflect the address release,
+#'   while the polygons represent 2020 Census blocks. For current block
+#'   records, see [block_address_counts()]. Housing counts exclude transitory
+#'   units in 2023 and 2024 and include them in later releases.
+#'
+#'   Blocks without a matching address record receive `NA`. If an address
+#'   record has no matching polygon, tigris warns when either count is
+#'   positive or missing. This check is skipped when using `filter_by`.
+#' @return A Census block layer. With `address_counts = TRUE`, the result
+#'   includes `TOTAL_HOUSING_UNITS`, `TOTAL_GROUP_QUARTERS` and a `release`
+#'   attribute. Original TIGER/Line fields are unchanged. Some vintages,
+#'   including 2021, may lack `HOUSING20` and `POP20`.
 #' @inheritParams load_tiger_doc_template
 #' @inheritSection load_tiger_doc_template Additional Arguments
 #' @family general area functions
@@ -917,39 +937,49 @@ zctas <- function(
 #' library(leaflet)
 #'
 #' rose_island <- blocks(state = "AS", county = "Rose Island")
+#' blocks("RI", year = 2025, address_counts = TRUE, release = "112026")
 #'
 #' leaflet(rose_island) %>%
 #'   addTiles() %>%
 #'   addPolygons()
 #'
 #' }
-blocks <- function(state, county = NULL, year = NULL, ...) {
+blocks <- function(
+    state,
+    county = NULL,
+    year = NULL,
+    address_counts = FALSE,
+    release = NULL,
+    ...
+) {
     year <- set_tigris_year(
         year,
         min_year = 2000,
         not_year = c(2001:2009)
     )
 
-    state <- validate_state(state, require_state = TRUE)
-
-    # Check county before downloading, so an error (or a question about an
-    # ambiguous county name) comes before the state file downloads
-    filter_county <- !is.null(county)
-    if (filter_county) {
-        county <- validate_county(state, county, multiple = TRUE)
+    if (!is_bool(address_counts)) {
+        cli_abort("{.arg address_counts} must be TRUE or FALSE.")
+    }
+    if (!address_counts && !is.null(release)) {
+        cli_abort("A {.arg release} requires {.code address_counts = TRUE}.")
+    }
+    if (address_counts && year < 2020) {
+        cli_abort("Address counts require a TIGER/Line year of 2020 or later.")
     }
 
-    # Block files use 2020 Census geography, so Connecticut blocks keep the
-    # former county codes rather than the planning regions used from 2022
-    if (year >= 2020 && state == "09" && !is.null(county)) {
-        if (any(county %in% c("110", "120", "130", "140", "150", "160", "170", "180", "190"))) {
-            cli_abort(
-                c(
-                    "Census block files use 2020 Census geography, so Connecticut blocks are coded to its former counties, not planning regions.",
-                    "i" = "Use a former county name or code instead, e.g. `county = \"Hartford\"` or `county = \"003\"`."
-                )
-            )
-        }
+    state <- validate_state(state, require_state = TRUE)
+    filter_county <- !is.null(county)
+    county <- block_counties(state, county, year, strict = address_counts)
+
+    # Resolve the small address file before downloading the block polygons.
+    if (address_counts) {
+        dots <- list(...)
+        download <- address_download_options(
+            refresh = dots$refresh %||% getOption("tigris_refresh", FALSE),
+            progress_bar = dots$progress_bar %||% TRUE
+        )
+        addresses <- block_counts(state, county, release, download)
     }
 
     if (year >= 2014) {
@@ -1013,6 +1043,14 @@ blocks <- function(state, county = NULL, year = NULL, ...) {
         } else {
             blks <- blks[blks$COUNTYFP10 %in% county, ]
         }
+    }
+
+    if (address_counts) {
+        blks <- join_block_counts(
+            blks,
+            addresses,
+            filtered = !is.null(dots$filter_by)
+        )
     }
 
     attr(blks, "tigris") <- "block"

@@ -18,7 +18,7 @@ Or, get the development version from GitHub:
 devtools::install_github('walkerke/tigris')
 ```
 
-__tigris__ functions return [simple features objects](https://r-spatial.github.io/sf/) with a default year of 2025.  To get started, choose a function from the table below and use it with a state and/or county if required. You'll get back an sf object for use in your mapping and spatial analysis projects: 
+Most __tigris__ functions return [simple features objects](https://r-spatial.github.io/sf/) with a default year of 2025. The address count functions return tibbles. To get started, choose a function from the table below and supply a state or county where required.
 
 ```r
 library(tigris)
@@ -39,6 +39,38 @@ To learn more about how to use __tigris__, read [Chapter 5 of the book _Analyzin
 
 Python users may also be interested in [__pygris__, a Python port of the tigris package](https://walker-data.com/pygris/).  
 
+### Block address counts
+
+In the development version, use `block_address_counts()` to download the
+[Census Address Count Listing Files](https://www.census.gov/geographies/reference-files/time-series/geo/addcountlisting.html)
+without polygons. Use `blocks(address_counts = TRUE)` to map the counts on
+2020 Census blocks.
+
+```r
+records <- block_address_counts("TX", "Tarrant", release = "112026")
+tarrant <- blocks(
+  "TX", "Tarrant", year = 2025, address_counts = TRUE, release = "112026"
+)
+```
+
+The table keeps each current `BLOCK_GEOID`, including any letter suffix.
+Several records can share a 15-digit `GEOID20`. The joined layer sums
+`TOTAL_HOUSING_UNITS` and `TOTAL_GROUP_QUARTERS` by `GEOID20`, keeping
+one row per polygon. Missing records give `NA`. Original fields such as
+`HOUSING20` and `POP20` remain unchanged when present.
+
+Both functions select counties by 2020 boundaries, including Connecticut's
+former counties. To summarize by current planning region, request the
+statewide table and group by `COUNTY`.
+
+`year` selects the TIGER/Line file. Address counts require a file from
+2020 onward. Independently, `release` selects the address file, defaulting
+to the latest available. Use `attr(tarrant, "release")` to see which one.
+The [Census record layout](https://www.census.gov/programs-surveys/geography/technical-documentation/complete-technical-documentation/addcountlisting.html)
+notes that housing counts exclude transitory units in 2023 and 2024 and
+include them in later releases. Changes across that break may reflect
+the definition change.
+
 ### Census Statistical Grid
 
 The development version reads the [Census Statistical Grid](https://www.census.gov/geographies/grids.html)
@@ -48,7 +80,7 @@ territory and `region` for a whole Census file.
 
 ```r
 islands <- census_grid(region = "PRUSVI")
-puerto_rico <- census_grid("PR", counts = TRUE, release = "112026")
+puerto_rico <- census_grid("PR", address_counts = TRUE, release = "112026")
 addresses <- grid_address_counts("PR", release = "112026")
 ```
 
@@ -58,7 +90,7 @@ the entire cell, so summing them does not give a county total.
 
 ```r
 options(tigris_use_cache = TRUE)
-dfw <- census_grid("TX", c("Dallas", "Tarrant"), counts = TRUE)
+dfw <- census_grid("TX", c("Dallas", "Tarrant"), address_counts = TRUE)
 tarrant <- census_grid("TX", "Tarrant", crs = NULL)
 ```
 
@@ -75,7 +107,7 @@ official 1 km Census cells. Set `aggregate` to 2, 5 or 10 to combine them
 in fixed groups aligned to the regional grid.
 
 ```r
-dfw_5km <- census_grid("TX", c("Dallas", "Tarrant"), counts = TRUE,
+dfw_5km <- census_grid("TX", c("Dallas", "Tarrant"), address_counts = TRUE,
                        aggregate = 5, release = "112026")
 dfw_5km$housing_per_km2 <- dfw_5km$TOTAL_HOUSING / dfw_5km$N_CELLS
 ```
@@ -91,11 +123,12 @@ locally on each call and returns `MULTIPOLYGON` geometry for every group.
 The first CONUS request downloads a 311 MiB ZIP and extracts a roughly 2 GiB
 GeoPackage. A county query also uses the national TIGER/Line county file.
 State-only selections use the address file to identify cells even when
-`counts = FALSE`. Use `grid_address_counts()` for a tibble without geometry.
+`address_counts = FALSE`. Use `grid_address_counts()` for a tibble without
+geometry. Older calls using `counts` still work with a deprecation warning.
 The first read validates the entire regional address file. Later requests in
 the same session can jump to the relevant rows. Pin `release` to reproduce
 results or use cached files offline. A county or region request with
-`counts = FALSE` ignores `release`. With the default `release = NULL`,
+`address_counts = FALSE` ignores `release`. With the default `release = NULL`,
 `refresh = TRUE` checks for a newer release and downloads the files again.
 
 ### Reusing downloads
@@ -137,6 +170,7 @@ Please note: cartographic boundary files in __tigris__ are not available for 201
 | `tracts()` | TIGER/Line; cartographic (1:500k) | 1990, 2000, 2010-2025 |
 | `block_groups()` | TIGER/Line; cartographic (1:500k) | 1990, 2000, 2010-2025 |
 | `blocks()` | TIGER/Line | 2000, 2010-2025 |
+| `block_address_counts()` | Block Address Count Listing File (tibble) | 2023 onward |
 | `census_grid()` | Census Statistical Grid (1 km polygons) | 2026 |
 | `grid_address_counts()` | Grid Address Count Listing File (tibble) | 2026 |
 | `places()` | TIGER/Line; cartographic (1:500k) | 2000 (TIGER/Line only), 2010-2025 |

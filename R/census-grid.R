@@ -7,7 +7,7 @@
 #'
 #' @param state One state or territory name, postal abbreviation or FIPS code.
 #'   Without `county`, selection uses the address file's state list even when
-#'   `counts = FALSE`. Cells crossing a border can appear in both states.
+#'   `address_counts = FALSE`. Border cells can appear in both states.
 #' @param county One or more county names or county FIPS codes within `state`.
 #'   Includes cells with positive-area overlap with any requested
 #'   full-resolution TIGER/Line county, including water. Shared cells
@@ -17,7 +17,7 @@
 #'   (Puerto Rico and US Virgin Islands), or a grid prefix (CN, AK, AS, GC,
 #'   HM, PV). Case is ignored. The aliases gu, hi and pr select whole regions.
 #'   Omit when supplying `state`.
-#' @param counts If TRUE, join whole-cell address counts from
+#' @param address_counts If TRUE, join whole-cell address counts from
 #'   [grid_address_counts()]. Counts are not allocated to counties or states.
 #' @param crs Output coordinate reference system accepted by [sf::st_crs()].
 #'   Defaults to NAD83 (EPSG:4269). For area calculations or to measure
@@ -33,12 +33,14 @@
 #' @param aggregate Leave `NULL` to return the official 1 km Census cells.
 #'   Set to `2`, `5` or `10` to have tigris combine cells into groups of
 #'   that many kilometres per side. These larger grids are derived by tigris.
+#' @param counts Deprecated alias for `address_counts`. Supply only one name.
 #' @inheritDotParams load_tiger filter_by refresh progress_bar
 #'
 #' @details All filtering takes place in the native Albers projection.
 #'   Numeric bounds in `filter_by` use NAD83 longitude and latitude.
 #'   The columns `CENTLAT` and `CENTLON` always contain decimal degrees.
-#'   County and region requests ignore `release` when `counts = FALSE`.
+#'   County and region requests ignore `release` when
+#'   `address_counts = FALSE`.
 #'   Selecting a state without a county always uses the address file.
 #'
 #'   In the native grid, each cell is a square with 1,000 m sides. In the
@@ -84,8 +86,8 @@
 #'   with a single part. They use a tigris `AGG_ID` (e.g. `CN_5km_0420_0462`) in
 #'   place of `GRID_ID`. `N_CELLS` counts the published 1 km cells, including
 #'   those with zero addresses. Coordinates describe the centroid of the
-#'   dissolved footprint. With `counts = TRUE`, counts and areas are summed
-#'   and state lists include all contributing states. A missing count or
+#'   dissolved footprint. With `address_counts = TRUE`, counts and areas are
+#'   summed and state lists include all contributing states. A missing count or
 #'   area makes that group's sum missing. The `tigris` attribute is
 #'   `"census_grid_aggregate"` and `aggregate` records the size in kilometres.
 #' @seealso
@@ -93,11 +95,11 @@
 #' @examples
 #' \dontrun{
 #' census_grid(region = "PRUSVI")
-#' census_grid("PR", "San Juan", counts = TRUE)
+#' census_grid("PR", "San Juan", address_counts = TRUE)
 #' tarrant <- census_grid("TX", "Tarrant", crs = NULL)
 #' sf::st_area(tarrant[1, ]) # 1,000,000 square metres
 #' dfw <- census_grid(
-#'   "TX", c("Dallas", "Tarrant"), counts = TRUE, aggregate = 5
+#'   "TX", c("Dallas", "Tarrant"), address_counts = TRUE, aggregate = 5
 #' )
 #' dfw$housing_per_km2 <- dfw$TOTAL_HOUSING / dfw$N_CELLS
 #' census_grid(region = "CONUS", filter_by = c(-97.4, 32.7, -97.3, 32.8))
@@ -107,15 +109,26 @@ census_grid <- function(
   state = NULL,
   county = NULL,
   region = NULL,
-  counts = FALSE,
+  address_counts = FALSE,
   crs = 4269,
   release = NULL,
   year = NULL,
   aggregate = NULL,
-  ...
+  ...,
+  counts = NULL
 ) {
-  if (!is_bool(counts)) {
-    cli_abort("{.arg counts} must be TRUE or FALSE.")
+  if (!missing(counts)) {
+    if (!missing(address_counts)) {
+      cli_abort("Supply only {.arg address_counts}, without {.arg counts}.")
+    }
+    cli_warn(
+      "{.arg counts} is deprecated. Use {.arg address_counts} instead.",
+      class = "tigris_counts_deprecated"
+    )
+    address_counts <- counts
+  }
+  if (!is_bool(address_counts)) {
+    cli_abort("{.arg address_counts} must be TRUE or FALSE.")
   }
   if (!is.null(crs) && is.na(st_crs(crs))) {
     cli_abort("Please supply a valid output {.arg crs} or NULL.")
@@ -135,10 +148,17 @@ census_grid <- function(
   }
 
   location <- grid_location(region, state, year)
-  selection <- grid_selection(location, county, counts, release, aggregate, ...)
+  selection <- grid_selection(
+    location,
+    county,
+    address_counts,
+    release,
+    aggregate,
+    ...
+  )
   x <- grid_cells(location, selection)
 
-  if (counts && is.null(aggregate)) {
+  if (address_counts && is.null(aggregate)) {
     x <- grid_join_counts(x, location, selection)
   }
   if (!is.null(crs)) {
@@ -158,15 +178,6 @@ census_grid <- function(
   x
 }
 
-#' Resolve the shared download arguments for both grid products
-#' @noRd
-grid_download_options <- function(
-  refresh = getOption("tigris_refresh", FALSE),
-  progress_bar = TRUE
-) {
-  list(refresh = refresh, progress_bar = progress_bar)
-}
-
 #' Identify the cells to read and the address file needed for the request
 #' @noRd
 grid_selection <- function(
@@ -178,7 +189,7 @@ grid_selection <- function(
   ...,
   filter_by = NULL
 ) {
-  download <- grid_download_options(...)
+  download <- address_download_options(...)
   geoids <- grid_counties(location, county)
   filter <- grid_filter(filter_by)
   by_state <- !is.null(location$state) && is.null(geoids)

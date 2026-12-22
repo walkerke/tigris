@@ -1,6 +1,7 @@
 tigris development version
 -------------------------------------------------------
-* `census_grid()` returns 1 km Census cells with optional address counts and local aggregation. `grid_address_counts()` returns a tibble.
+* `block_address_counts()` returns Census address records by block. `blocks(address_counts = TRUE)` sums split blocks and joins the counts to 2020 block polygons.
+* `census_grid()` returns 1 km Census cells with optional `address_counts` (formerly `counts`) and local aggregation. `grid_address_counts()` returns a tibble.
 * Downloads are reused within an R session by default, with optional persistent and Parquet caching.
 * Inspect downloads with `tigris_cache_info()` and preview or remove them with `tigris_cache_clear()`.
 

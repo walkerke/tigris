@@ -6,7 +6,7 @@ library(mapgl)
 dallas <- census_grid(
   "TX",
   "Dallas",
-  counts = TRUE,
+  address_counts = TRUE,
   crs = NULL,
   release = "112026"
 )

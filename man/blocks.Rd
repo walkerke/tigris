@@ -4,7 +4,14 @@
 \alias{blocks}
 \title{Download a Census block shapefile into R}
 \usage{
-blocks(state, county = NULL, year = NULL, ...)
+blocks(
+  state,
+  county = NULL,
+  year = NULL,
+  address_counts = FALSE,
+  release = NULL,
+  ...
+)
 }
 \arguments{
 \item{state}{The two-digit FIPS code (string) of the state you want. Can also
@@ -12,11 +19,26 @@ be state name or state abbreviation.}
 
 \item{county}{The three-digit FIPS code (string) of the county you'd like to
 subset for, or a vector of FIPS codes if you desire multiple counties.
-Can also be a county name or vector of names.}
+Can also be a county name or vector of names.
+For 2020 and later, use 2020 county codes, including Connecticut's
+eight former counties.}
 
 \item{year}{the data year; defaults to 2025}
 
+\item{address_counts}{If TRUE, add address counts to the 2020 Census
+blocks in TIGER/Line files from 2020 onward. Defaults to FALSE.}
+
+\item{release}{Address file month and year, e.g. \code{"112026"}. Requires
+\code{address_counts = TRUE}. Defaults to the latest available release,
+independently of the TIGER/Line \code{year}.}
+
 \item{...}{arguments to be passed to internal function \code{load_tiger}, which is not exported. See Additional Arguments.}
+}
+\value{
+A Census block layer. With \code{address_counts = TRUE}, the result
+includes \code{TOTAL_HOUSING_UNITS}, \code{TOTAL_GROUP_QUARTERS} and a \code{release}
+attribute. Original TIGER/Line fields are unchanged. Some vintages,
+including 2021, may lack \code{HOUSING20} and \code{POP20}.
 }
 \description{
 Description from the US Census Bureau (see link for source): Census blocks are statistical areas
@@ -36,6 +58,16 @@ shapefiles are often very large, especially for large states - for example, the
 block file for Texas is 462MB zipped!  If you have a slow or unreliable internet
 connection, or insufficient memory, this may prove burdensome given that you
 have to first download by state and then subset.
+
+With \code{address_counts = TRUE}, tigris sums the pieces of split
+blocks by \code{GEOID20} before joining. Counts reflect the address release,
+while the polygons represent 2020 Census blocks. For current block
+records, see \code{\link[=block_address_counts]{block_address_counts()}}. Housing counts exclude transitory
+units in 2023 and 2024 and include them in later releases.
+
+Blocks without a matching address record receive \code{NA}. If an address
+record has no matching polygon, tigris warns when either count is
+positive or missing. This check is skipped when using \code{filter_by}.
 }
 \section{Additional Arguments}{
 
@@ -62,6 +94,7 @@ library(tigris)
 library(leaflet)
 
 rose_island <- blocks(state = "AS", county = "Rose Island")
+blocks("RI", year = 2025, address_counts = TRUE, release = "112026")
 
 leaflet(rose_island) \%>\%
   addTiles() \%>\%

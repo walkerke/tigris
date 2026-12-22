@@ -88,7 +88,7 @@ test_that("region and state selection are strict and include territories", {
   expect_equal(grid_location("AK", NULL, "2026")$year, 2026L)
   expect_error(census_grid("AK", release = "132026"), "MMYYYY")
   expect_error(
-    census_grid(region = "AK", counts = TRUE, release = "132026"),
+    census_grid(region = "AK", address_counts = TRUE, release = "132026"),
     "MMYYYY"
   )
   expect_error(grid_address_counts("AK", release = "132026"), "MMYYYY")
@@ -96,7 +96,41 @@ test_that("region and state selection are strict and include territories", {
     census_grid("AK", filter_by = sf::st_sfc(sf::st_point(c(1, 2)))),
     "CRS"
   )
-  expect_error(census_grid(region = "CN", counts = NA), "counts")
+  expect_error(census_grid(region = "CN", address_counts = NA), "counts")
+})
+
+test_that("the deprecated counts alias preserves grid selection and results", {
+  dir <- grid_cache()
+  local_mocked_bindings(tigris_download = grid_fixture(dir))
+  expect_error(
+    census_grid("TX", counts = TRUE, address_counts = FALSE),
+    "Supply only"
+  )
+  for (flag in c(TRUE, FALSE)) {
+    for (size in list(NULL, 2)) {
+      get_grid <- function(...) {
+        census_grid(
+          "TX",
+          ...,
+          release = "112026",
+          crs = NULL,
+          aggregate = size,
+          filter_by = grid_box(0, 1900),
+          progress_bar = FALSE
+        )
+      }
+      expect_warning(
+        old <- get_grid(counts = flag),
+        "deprecated.*address_counts",
+        class = "tigris_counts_deprecated"
+      )
+      expect_no_warning(new <- get_grid(address_counts = flag))
+      expect_identical(old, new)
+      expect_identical("TOTAL_HOUSING" %in% names(new), flag)
+    }
+  }
+  expect_no_warning(pos <- census_grid("TX", NULL, NULL, TRUE, NULL, "112026"))
+  expect_identical(pos$TOTAL_HOUSING, c(0L, 4L))
 })
 
 test_that("release is ignored only when no address file is needed", {
@@ -217,7 +251,7 @@ test_that("official geometry and counts join by ID and can be reused offline", {
   local_mocked_bindings(tigris_download = function(...) {
     stop("unexpected download")
   })
-  tx <- census_grid("TX", release = "112026", counts = TRUE)
+  tx <- census_grid("TX", release = "112026", address_counts = TRUE)
   expect_identical(tx$GRID_ID, counts$GRID_ID)
   expect_identical(tx$TOTAL_HOUSING, counts$TOTAL_HOUSING)
   expect_identical(attr(tx, "release"), "112026")
@@ -253,7 +287,7 @@ test_that("county overlap excludes touches and keeps slivers once", {
   both <- census_grid(
     state = "TX",
     county = c("Dallas", "Tarrant"),
-    counts = TRUE,
+    address_counts = TRUE,
     release = "112026"
   )
   expect_identical(both$GRID_ID, c("CN_0001_0001", "CN_0001_0002"))
@@ -269,7 +303,7 @@ test_that("county overlap excludes touches and keeps slivers once", {
   empty <- census_grid(
     region = "CN",
     filter_by = grid_box(4000, 5000),
-    counts = TRUE,
+    address_counts = TRUE,
     release = "112026",
     crs = 4326
   )
@@ -282,7 +316,11 @@ test_that("grid caches honor bypass and optional Parquet", {
   dir <- grid_cache()
   local_mocked_bindings(tigris_download = grid_fixture(dir))
   withr::local_options(tigris_use_cache = FALSE)
-  source <- census_grid(region = "CN", counts = TRUE, release = "112026")
+  source <- census_grid(
+    region = "CN",
+    address_counts = TRUE,
+    release = "112026"
+  )
   expect_false(dir.exists(Sys.getenv("TIGRIS_CACHE_DIR")))
   skip_if_not_installed("arrow", "12.0.0")
   skip_if_not_installed("wk", "0.9.0")
@@ -293,12 +331,12 @@ test_that("grid caches honor bypass and optional Parquet", {
   )
   withr::local_options(tigris_use_cache = TRUE, tigris_cache_format = "parquet")
   expect_identical(
-    census_grid(region = "CN", counts = TRUE, release = "112026"),
+    census_grid(region = "CN", address_counts = TRUE, release = "112026"),
     source
   )
   expect_setequal(tigris_cache_info()$format, c("gpkg", "parquet"))
   expect_identical(
-    census_grid(region = "CN", counts = TRUE, release = "112026"),
+    census_grid(region = "CN", address_counts = TRUE, release = "112026"),
     source
   )
   expect_equal(nrow(grid_address_counts(state = "TX", release = "112026")), 2)
@@ -310,7 +348,7 @@ test_that("a missing requested grid ID does not replace a good counts cache", {
   local_mocked_bindings(tigris_download = download)
   first <- census_grid(
     region = "CN",
-    counts = TRUE,
+    address_counts = TRUE,
     release = "112026",
     filter_by = grid_box(2001, 2999)
   )
@@ -324,7 +362,7 @@ test_that("a missing requested grid ID does not replace a good counts cache", {
   expect_error(
     census_grid(
       region = "CN",
-      counts = TRUE,
+      address_counts = TRUE,
       release = "112026",
       filter_by = grid_box(2001, 2999),
       refresh = TRUE
@@ -334,20 +372,20 @@ test_that("a missing requested grid ID does not replace a good counts cache", {
   expect_error(
     census_grid(
       region = "CN",
-      counts = TRUE,
+      address_counts = TRUE,
       release = "112026",
       refresh = TRUE
     ),
     "different cell counts"
   )
   expect_equal(
-    nrow(census_grid(region = "CN", counts = TRUE, release = "112026")),
+    nrow(census_grid(region = "CN", address_counts = TRUE, release = "112026")),
     3
   )
   expect_identical(
     census_grid(
       region = "CN",
-      counts = TRUE,
+      address_counts = TRUE,
       release = "112026",
       filter_by = grid_box(2001, 2999)
     ),
@@ -542,7 +580,7 @@ test_that("American Samoa matches the November 2026 counts", {
   withr::local_options(tigris_year = NULL)
   as_grid <- census_grid(
     "AS",
-    counts = TRUE,
+    address_counts = TRUE,
     release = "112026",
     progress_bar = FALSE
   )
@@ -560,7 +598,7 @@ test_that("American Samoa matches the November 2026 counts", {
   groups <- census_grid(
     region = "AS",
     aggregate = 5,
-    counts = TRUE,
+    address_counts = TRUE,
     crs = NULL,
     release = "112026",
     progress_bar = FALSE
@@ -636,7 +674,7 @@ test_that("county, state and spatial filters select identical whole groups", {
     }
   )
   get_five <- function(...) {
-    census_grid(..., aggregate = 5, counts = TRUE, release = "112026")
+    census_grid(..., aggregate = 5, address_counts = TRUE, release = "112026")
   }
   tx <- get_five("TX")
   expect_identical(tx$AGG_ID, "CN_5km_0001_0001")
@@ -777,7 +815,12 @@ test_that("a group reads its source files once with caching disabled", {
     download(url, path, ...)
   })
   withr::local_options(tigris_use_cache = FALSE)
-  x <- census_grid("TX", aggregate = 5, counts = TRUE, release = "112026")
+  x <- census_grid(
+    "TX",
+    aggregate = 5,
+    address_counts = TRUE,
+    release = "112026"
+  )
   expect_identical(x$TOTAL_HOUSING, 9L)
   expect_length(files, 2)
   expect_false(dir.exists(Sys.getenv("TIGRIS_CACHE_DIR")))
@@ -788,7 +831,13 @@ test_that("missing group members preserve the cached counts", {
   download <- grid_fixture(dir)
   local_mocked_bindings(tigris_download = download)
   get_tx <- function(...) {
-    census_grid("TX", aggregate = 5, counts = TRUE, release = "112026", ...)
+    census_grid(
+      "TX",
+      aggregate = 5,
+      address_counts = TRUE,
+      release = "112026",
+      ...
+    )
   }
   original <- get_tx()
   local_mocked_bindings(tigris_download = function(url, path, ...) {
@@ -816,7 +865,7 @@ test_that("aggregate reads match before and after Parquet conversion", {
   original <- census_grid(
     region = "CN",
     aggregate = 5,
-    counts = TRUE,
+    address_counts = TRUE,
     release = "112026"
   )
   local_mocked_bindings(tigris_download = function(...) {
@@ -824,14 +873,14 @@ test_that("aggregate reads match before and after Parquet conversion", {
   })
   withr::local_options(tigris_cache_format = "parquet")
   expect_identical(
-    census_grid("TX", aggregate = 5, counts = TRUE, release = "112026"),
+    census_grid("TX", aggregate = 5, address_counts = TRUE, release = "112026"),
     original
   )
   expect_identical(
     census_grid(
       region = "CN",
       aggregate = 5,
-      counts = TRUE,
+      address_counts = TRUE,
       release = "112026"
     ),
     original

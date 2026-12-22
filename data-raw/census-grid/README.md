@@ -9,7 +9,7 @@ shared caching first.
 
 ## Scope
 
-- Use `census_grid()` with `counts = FALSE`. Keep ACS interpolation and MOE
+- Use `census_grid()` with `address_counts = FALSE`. Keep ACS interpolation and MOE
   work separate. Start with the Census 1 km grid and address counts.
 - Fetch data directly from Census. Ship and host no derived files. Reuse files
   in the R session and persist across sessions only by request.
@@ -20,7 +20,7 @@ shared caching first.
 ```r
 options(tigris_use_cache = TRUE)
 tx <- census_grid(state = "TX", county = "Tarrant")
-tx_counts <- census_grid(state = "48", county = "439", counts = TRUE,
+tx_counts <- census_grid(state = "48", county = "439", address_counts = TRUE,
                          release = "112026")
 dfw <- census_grid(state = "TX", county = c("Dallas", "Tarrant"))
 pr <- census_grid(state = "PR")
@@ -31,13 +31,15 @@ ri <- grid_address_counts(state = "RI", release = "112026")
 ## Interface
 
 ```r
-census_grid(state = NULL, county = NULL, region = NULL, counts = FALSE,
-            crs = 4269, release = NULL, year = NULL, aggregate = NULL, ...)
+census_grid(state = NULL, county = NULL, region = NULL, address_counts = FALSE,
+            crs = 4269, release = NULL, year = NULL, aggregate = NULL, ...,
+            counts = NULL)
 
 grid_address_counts(state = NULL, region = NULL, release = NULL,
                     year = NULL, ...)
 ```
 
+`counts` is a deprecated, named-only alias for `address_counts`.
 Both functions accept `refresh` and `progress_bar` through `...`.
 `census_grid()` also accepts `filter_by`. As with other tigris functions,
 `census_grid("PR")` selects Puerto Rico and `census_grid("GU")` selects Guam.
@@ -134,7 +136,7 @@ using the cached GeoPackage and Parquet address file with `crs = NULL`.
 | Region or region with `filter_by` | Regional GeoPackage |
 | State without county | Regional GeoPackage and address file for state membership |
 | County within a state | Regional GeoPackage and full-resolution national TIGER/Line counties |
-| Any spatial request with `counts = TRUE` | Also read the regional address file once |
+| Any spatial request with `address_counts = TRUE` | Also read the regional address file once |
 | `grid_address_counts()` | Address file only |
 
 A state-only query uses exact hyphen-delimited `STATEFP_LIST` tokens, including
@@ -197,7 +199,7 @@ The observed patterns under `/geo/grids/{year}/` are
   release avoids the listing entirely. If discovery fails, warn before using
   the newest available cached file for the same region and year. Record
   the resolved release only when the address file is used. A county or
-  region request with `counts = FALSE` ignores `release` and skips the
+  region request with `address_counts = FALSE` ignores `release` and skips the
   address file entirely.
 - Stream the pipe-delimited file in chunks. Exclude the `TOTAL` trailer,
   check regional sums before subsetting, preserve zero padding and blanks,
@@ -207,7 +209,7 @@ The observed patterns under `/geo/grids/{year}/` are
   for the last validated text file in each region. Check file identity,
   size and timestamps before reuse. Recheck exact membership within each
   selected block. No index is written to disk.
-  Join the same six fields for `counts = TRUE` without changing cell membership.
+  Join the same six fields for `address_counts = TRUE` without changing cell membership.
   Use integer `TOTAL_HOUSING` (includes transitory units) and
   `TOTAL_GROUP_QUARTERS`, character `STATEUSPS_LIST` and `STATEFP_LIST`,
   and numeric `AREALAND` and `AREAWATER` in square metres.
