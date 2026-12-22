@@ -8,18 +8,19 @@ census_grid(
   state = NULL,
   county = NULL,
   region = NULL,
-  counts = FALSE,
+  address_counts = FALSE,
   crs = 4269,
   release = NULL,
   year = NULL,
   aggregate = NULL,
-  ...
+  ...,
+  counts = NULL
 )
 }
 \arguments{
 \item{state}{One state or territory name, postal abbreviation or FIPS code.
 Without \code{county}, selection uses the address file's state list even when
-\code{counts = FALSE}. Cells crossing a border can appear in both states.}
+\code{address_counts = FALSE}. Border cells can appear in both states.}
 
 \item{county}{One or more county names or county FIPS codes within \code{state}.
 Includes cells with positive-area overlap with any requested
@@ -32,7 +33,7 @@ are returned only once.}
 HM, PV). Case is ignored. The aliases gu, hi and pr select whole regions.
 Omit when supplying \code{state}.}
 
-\item{counts}{If TRUE, join whole-cell address counts from
+\item{address_counts}{If TRUE, join whole-cell address counts from
 \code{\link[=grid_address_counts]{grid_address_counts()}}. Counts are not allocated to counties or states.}
 
 \item{crs}{Output coordinate reference system accepted by \code{\link[sf:st_crs]{sf::st_crs()}}.
@@ -40,7 +41,12 @@ Defaults to NAD83 (EPSG:4269). For area calculations or to measure
 distances along the grid in metres, use \code{crs = NULL} to retain the
 native Albers projection and skip the final transformation.}
 
-\item{release}{Address file month and year as a string, e.g. \code{"112026"}.
+\item{release}{A published grid address count release in \code{"MMYYYY"} format.
+Census publishes address counts twice a year. The grid series begins
+with November 2026 (\code{"112026"}). Earlier block releases do not cover
+grid cells. To find available codes, use the six digits before \code{.txt}
+in your region's filename in the
+\href{https://www2.census.gov/geo/grids/2026/data/}{Census grid archive}.
 By default, tigris checks for the latest release once per R session.
 Use \code{refresh = TRUE} to check again. If the directory is unavailable,
 tigris warns before using a cached release. Specify a release to work
@@ -64,6 +70,8 @@ Defaults to the \code{tigris_refresh} option, or FALSE if unset.}
 a bounding box with a CRS, or a numeric vector of the form
 \code{c(xmin, ymin, xmax, ymax)}.}
   }}
+
+\item{counts}{Deprecated alias for \code{address_counts}. Supply only one name.}
 }
 \value{
 An sf object with \code{GRID_ID}, numeric \code{CENTLAT} and \code{CENTLON},
@@ -74,8 +82,8 @@ Aggregated results have \code{MULTIPOLYGON} geometry, including groups
 with a single part. They use a tigris \code{AGG_ID} (e.g. \code{CN_5km_0420_0462}) in
 place of \code{GRID_ID}. \code{N_CELLS} counts the published 1 km cells, including
 those with zero addresses. Coordinates describe the centroid of the
-dissolved footprint. With \code{counts = TRUE}, counts and areas are summed
-and state lists include all contributing states. A missing count or
+dissolved footprint. With \code{address_counts = TRUE}, counts and areas are
+summed and state lists include all contributing states. A missing count or
 area makes that group's sum missing. The \code{tigris} attribute is
 \code{"census_grid_aggregate"} and \code{aggregate} records the size in kilometres.
 }
@@ -89,7 +97,8 @@ in the region's Albers equal-area projection.
 All filtering takes place in the native Albers projection.
 Numeric bounds in \code{filter_by} use NAD83 longitude and latitude.
 The columns \code{CENTLAT} and \code{CENTLON} always contain decimal degrees.
-County and region requests ignore \code{release} when \code{counts = FALSE}.
+County and region requests ignore \code{release} when
+\code{address_counts = FALSE}.
 Selecting a state without a county always uses the address file.
 
 In the native grid, each cell is a square with 1,000 m sides. In the
@@ -131,11 +140,11 @@ applies to address data and county boundaries.
 \examples{
 \dontrun{
 census_grid(region = "PRUSVI")
-census_grid("PR", "San Juan", counts = TRUE)
+census_grid("PR", "San Juan", address_counts = TRUE)
 tarrant <- census_grid("TX", "Tarrant", crs = NULL)
 sf::st_area(tarrant[1, ]) # 1,000,000 square metres
 dfw <- census_grid(
-  "TX", c("Dallas", "Tarrant"), counts = TRUE, aggregate = 5
+  "TX", c("Dallas", "Tarrant"), address_counts = TRUE, aggregate = 5
 )
 dfw$housing_per_km2 <- dfw$TOTAL_HOUSING / dfw$N_CELLS
 census_grid(region = "CONUS", filter_by = c(-97.4, 32.7, -97.3, 32.8))

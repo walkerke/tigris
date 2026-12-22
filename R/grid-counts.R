@@ -102,37 +102,15 @@ grid_releases <- function(location) {
   ))
 }
 
-#' Compare MMYYYY releases by year first
-#' @noRd
-latest_release <- function(releases) {
-  dates <- paste0(substr(releases, 3, 6), substr(releases, 1, 2))
-  releases[which.max(as.integer(dates))]
-}
-
 #' Use the latest locally available release if discovery fails
 #' @noRd
 grid_cached_release <- function(location, error) {
-  dir <- cache_path(cache_scope(), create = FALSE)
   prefix <- paste0("grid_", location$year, "_", location$region, "_Grid_ACLF_")
-  pattern <- paste0("^", prefix, "(0[1-9]|1[0-2])[0-9]{4}[.]tigris$")
-  markers <- list.files(dir, pattern = pattern)
-  layers <- sub("[.]tigris$", "", markers)
-  suffix <- ".txt"
-  if (cache_format() == "parquet") {
-    suffix <- c(suffix, ".tigris.parquet")
-  }
-  files <- list.files(dir)
-  layers <- Filter(
-    function(layer) {
-      managed <- managed_files(dir, layer, files)
-      any(paste0(layer, suffix) %in% managed)
-    },
-    layers
-  )
-  if (!length(layers)) {
+  releases <- cached_address_releases(prefix)
+  if (!length(releases)) {
     stop(error)
   }
-  release <- latest_release(substring(layers, nchar(prefix) + 1L))
+  release <- latest_release(releases)
   cli_warn(c(
     "The latest Census grid release could not be verified.",
     "i" = "Using cached release {.val {release}} for {.val {location$region}}."
@@ -144,13 +122,7 @@ grid_cached_release <- function(location, error) {
 #' @noRd
 grid_release <- function(location, release, refresh = FALSE) {
   if (!is.null(release)) {
-    if (
-      !is.character(release) ||
-        length(release) != 1L ||
-        !grepl("^(0[1-9]|1[0-2])[0-9]{4}$", release)
-    ) {
-      cli_abort("Supply {.arg release} as six characters in MMYYYY format.")
-    }
+    check_address_release(release)
     return(release)
   }
   scope <- cache_scope()
@@ -382,7 +354,7 @@ grid_address_counts <- function(
   ...
 ) {
   location <- grid_location(region, state, year)
-  download <- grid_download_options(...)
+  download <- address_download_options(...)
   release <- grid_release(location, release, download$refresh)
   grid_counts(location, release, download, state = location$state)
 }
