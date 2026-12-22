@@ -232,11 +232,25 @@ block_counties <- function(state, county, year = 2020, strict = TRUE) {
 #' @inheritParams blocks state
 #' @param county One or more 2020 county names or FIPS codes. In Connecticut,
 #'   use former counties. Omit this argument to get the whole state.
-#' @param release Address file month and year as six characters, e.g.
-#'   `"112026"`. The default selects the latest release for the state,
+#' @param release A published address count release in `"MMYYYY"` format,
+#'   e.g. `"122025"`. See **Address count releases** below.
+#'   The default selects the latest release for the state,
 #'   independently of `tigris_year`. Releases from 2023 onward are supported.
 #'   Pin a release to reproduce results or use a cached file offline.
 #'   Set `refresh = TRUE` to check Census for updates and download again.
+#' @section Address count releases:
+#'   Census publishes block address counts twice a year. To request an
+#'   earlier release, open the year in the
+#'   [Census block archive](https://www2.census.gov/geo/pvs/addcountlisting/)
+#'   and use the six digits before `.txt` in your state's filename.
+#'   Keep the leading zero for July. Through November 2026, the codes are
+#'
+#'   * 2023: `"072023"` and `"122023"`
+#'   * 2024: `"072024"` and `"122024"`
+#'   * 2025: `"072025"` and `"122025"`
+#'   * 2026: `"072026"` and `"112026"`
+#'
+#'   The second file uses December in 2023–2025 and November in 2026.
 #' @inheritDotParams load_tiger refresh progress_bar
 #' @details A split block has a letter suffix in `BLOCK_GEOID`. Its pieces
 #'   share a 15-digit `GEOID20`. County selection uses the first five digits
@@ -257,6 +271,7 @@ block_counties <- function(state, county, year = 2020, strict = TRUE) {
 #' @seealso [blocks()], [grid_address_counts()]
 #' @examples
 #' \dontrun{
+#' block_address_counts("TX", "Tarrant", release = "122025")
 #' block_address_counts("TX", "Tarrant", release = "112026")
 #' }
 #' @export

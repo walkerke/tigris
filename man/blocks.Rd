@@ -28,7 +28,8 @@ eight former counties.}
 \item{address_counts}{If TRUE, add address counts to the 2020 Census
 blocks in TIGER/Line files from 2020 onward. Defaults to FALSE.}
 
-\item{release}{Address file month and year, e.g. \code{"112026"}. Requires
+\item{release}{A published address count release in \code{"MMYYYY"} format,
+e.g. \code{"122025"}. See \strong{Address count releases} below. Requires
 \code{address_counts = TRUE}. Defaults to the latest available release,
 independently of the TIGER/Line \code{year}.}
 
@@ -69,6 +70,23 @@ Blocks without a matching address record receive \code{NA}. If an address
 record has no matching polygon, tigris warns when either count is
 positive or missing. This check is skipped when using \code{filter_by}.
 }
+\section{Address count releases}{
+
+Census publishes block address counts twice a year. To request an
+earlier release, open the year in the
+\href{https://www2.census.gov/geo/pvs/addcountlisting/}{Census block archive}
+and use the six digits before \code{.txt} in your state's filename.
+Keep the leading zero for July. Through November 2026, the codes are
+\itemize{
+\item 2023: \code{"072023"} and \code{"122023"}
+\item 2024: \code{"072024"} and \code{"122024"}
+\item 2025: \code{"072025"} and \code{"122025"}
+\item 2026: \code{"072026"} and \code{"112026"}
+}
+
+The second file uses December in 2023–2025 and November in 2026.
+}
+
 \section{Additional Arguments}{
 
 Additional arguments that can be passed in \code{...} are:
@@ -94,6 +112,7 @@ library(tigris)
 library(leaflet)
 
 rose_island <- blocks(state = "AS", county = "Rose Island")
+blocks("RI", year = 2025, address_counts = TRUE, release = "122025")
 blocks("RI", year = 2025, address_counts = TRUE, release = "112026")
 
 leaflet(rose_island) \%>\%

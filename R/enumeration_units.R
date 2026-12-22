@@ -908,9 +908,11 @@ zctas <- function(
 #'        eight former counties.
 #' @param address_counts If TRUE, add address counts to the 2020 Census
 #'   blocks in TIGER/Line files from 2020 onward. Defaults to FALSE.
-#' @param release Address file month and year, e.g. `"112026"`. Requires
+#' @param release A published address count release in `"MMYYYY"` format,
+#'   e.g. `"122025"`. See **Address count releases** below. Requires
 #'   `address_counts = TRUE`. Defaults to the latest available release,
 #'   independently of the TIGER/Line `year`.
+#' @inheritSection block_address_counts Address count releases
 #' @details With `address_counts = TRUE`, tigris sums the pieces of split
 #'   blocks by `GEOID20` before joining. Counts reflect the address release,
 #'   while the polygons represent 2020 Census blocks. For current block
@@ -937,6 +939,7 @@ zctas <- function(
 #' library(leaflet)
 #'
 #' rose_island <- blocks(state = "AS", county = "Rose Island")
+#' blocks("RI", year = 2025, address_counts = TRUE, release = "122025")
 #' blocks("RI", year = 2025, address_counts = TRUE, release = "112026")
 #'
 #' leaflet(rose_island) %>%

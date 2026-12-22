@@ -41,7 +41,12 @@ Defaults to NAD83 (EPSG:4269). For area calculations or to measure
 distances along the grid in metres, use \code{crs = NULL} to retain the
 native Albers projection and skip the final transformation.}
 
-\item{release}{Address file month and year as a string, e.g. \code{"112026"}.
+\item{release}{A published grid address count release in \code{"MMYYYY"} format.
+Census publishes address counts twice a year. The grid series begins
+with November 2026 (\code{"112026"}). Earlier block releases do not cover
+grid cells. To find available codes, use the six digits before \code{.txt}
+in your region's filename in the
+\href{https://www2.census.gov/geo/grids/2026/data/}{Census grid archive}.
 By default, tigris checks for the latest release once per R session.
 Use \code{refresh = TRUE} to check again. If the directory is unavailable,
 tigris warns before using a cached release. Specify a release to work

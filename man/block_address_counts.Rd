@@ -13,8 +13,9 @@ be state name or state abbreviation.}
 \item{county}{One or more 2020 county names or FIPS codes. In Connecticut,
 use former counties. Omit this argument to get the whole state.}
 
-\item{release}{Address file month and year as six characters, e.g.
-\code{"112026"}. The default selects the latest release for the state,
+\item{release}{A published address count release in \code{"MMYYYY"} format,
+e.g. \code{"122025"}. See \strong{Address count releases} below.
+The default selects the latest release for the state,
 independently of \code{tigris_year}. Releases from 2023 onward are supported.
 Pin a release to reproduce results or use a cached file offline.
 Set \code{refresh = TRUE} to check Census for updates and download again.}
@@ -53,8 +54,26 @@ The 2023 and 2024 files exclude transitory units from housing counts.
 Later releases include them. A change across that break can reflect
 the revised definition as well as a change in housing.
 }
+\section{Address count releases}{
+
+Census publishes block address counts twice a year. To request an
+earlier release, open the year in the
+\href{https://www2.census.gov/geo/pvs/addcountlisting/}{Census block archive}
+and use the six digits before \code{.txt} in your state's filename.
+Keep the leading zero for July. Through November 2026, the codes are
+\itemize{
+\item 2023: \code{"072023"} and \code{"122023"}
+\item 2024: \code{"072024"} and \code{"122024"}
+\item 2025: \code{"072025"} and \code{"122025"}
+\item 2026: \code{"072026"} and \code{"112026"}
+}
+
+The second file uses December in 2023–2025 and November in 2026.
+}
+
 \examples{
 \dontrun{
+block_address_counts("TX", "Tarrant", release = "122025")
 block_address_counts("TX", "Tarrant", release = "112026")
 }
 }

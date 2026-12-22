@@ -23,7 +23,12 @@
 #'   Defaults to NAD83 (EPSG:4269). For area calculations or to measure
 #'   distances along the grid in metres, use `crs = NULL` to retain the
 #'   native Albers projection and skip the final transformation.
-#' @param release Address file month and year as a string, e.g. `"112026"`.
+#' @param release A published grid address count release in `"MMYYYY"` format.
+#'   Census publishes address counts twice a year. The grid series begins
+#'   with November 2026 (`"112026"`). Earlier block releases do not cover
+#'   grid cells. To find available codes, use the six digits before `.txt`
+#'   in your region's filename in the
+#'   [Census grid archive](https://www2.census.gov/geo/grids/2026/data/).
 #'   By default, tigris checks for the latest release once per R session.
 #'   Use `refresh = TRUE` to check again. If the directory is unavailable,
 #'   tigris warns before using a cached release. Specify a release to work

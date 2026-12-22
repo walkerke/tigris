@@ -47,6 +47,7 @@ without polygons. Use `blocks(address_counts = TRUE)` to map the counts on
 2020 Census blocks.
 
 ```r
+prior <- block_address_counts("TX", "Tarrant", release = "122025")
 records <- block_address_counts("TX", "Tarrant", release = "112026")
 tarrant <- blocks(
   "TX", "Tarrant", year = 2025, address_counts = TRUE, release = "112026"
@@ -66,6 +67,24 @@ statewide table and group by `COUNTY`.
 `year` selects the TIGER/Line file. Address counts require a file from
 2020 onward. Independently, `release` selects the address file, defaulting
 to the latest available. Use `attr(tarrant, "release")` to see which one.
+
+#### Which address count releases are available?
+
+Census publishes address counts **twice a year**. For an earlier file, pass
+the quoted release code to `block_address_counts()` or to
+`blocks(address_counts = TRUE)`. The second release month varies by year.
+
+| Year | July | Second release |
+| --- | --- | --- |
+| 2023 | `"072023"` | December `"122023"` |
+| 2024 | `"072024"` | December `"122024"` |
+| 2025 | `"072025"` | December `"122025"` |
+| 2026 | `"072026"` | November `"112026"` |
+
+For newer files, open the year in the
+[Census block archive](https://www2.census.gov/geo/pvs/addcountlisting/)
+and use the six digits before `.txt` in your state's filename.
+
 The [Census record layout](https://www.census.gov/programs-surveys/geography/technical-documentation/complete-technical-documentation/addcountlisting.html)
 notes that housing counts exclude transitory units in 2023 and 2024 and
 include them in later releases. Changes across that break may reflect
@@ -83,6 +102,11 @@ islands <- census_grid(region = "PRUSVI")
 puerto_rico <- census_grid("PR", address_counts = TRUE, release = "112026")
 addresses <- grid_address_counts("PR", release = "112026")
 ```
+
+Grid address counts begin with November 2026 (`"112026"`). For
+`grid_address_counts()` and `census_grid()`, find the six-digit release
+code in your region's filename in the
+[Census grid archive](https://www2.census.gov/geo/grids/2026/data/).
 
 For a county, tigris keeps every cell with positive-area overlap. A cell
 that overlaps several requested counties appears once. Address counts describe
